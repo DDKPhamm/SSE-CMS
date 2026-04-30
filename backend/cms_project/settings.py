@@ -60,8 +60,11 @@ TENANT_APPS = (
 INSTALLED_APPS = list(SHARED_APPS) + [app for app in TENANT_APPS if app not in SHARED_APPS]
 
 MIDDLEWARE = [
-    'cms_project.middleware.TenantHeaderMiddleware',  # Custom header-based tenant routing (before TenantMainMiddleware)
-    'django_tenants.middleware.main.TenantMainMiddleware',  # Must be first after our custom middleware
+    # SECURITY FIX F1 - SecureTenantMiddleware must run BEFORE django-tenants'
+    # main middleware so that the tenant decision is made from the JWT claim,
+    # not the X-DTS-SCHEMA client header. See cms_project/middleware.py.
+    'cms_project.middleware.SecureTenantMiddleware',
+    'django_tenants.middleware.main.TenantMainMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # CORS for React frontend
@@ -209,4 +212,5 @@ CORS_ALLOW_HEADERS = [
 
 # Custom User Model
 AUTH_USER_MODEL = 'users.User'
+
 
