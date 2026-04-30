@@ -1,17 +1,15 @@
 """
 Django settings for cms_project.
-
-This is a proof-of-concept implementation with multi-tenant support.
 """
 
 from pathlib import Path
 import os
+from datetime import timedelta
+
 from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv()
 
-# Build paths inside the project
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
@@ -22,23 +20,18 @@ DEBUG = True
 
 ALLOWED_HOSTS = ['localhost', '127.0.0.1']
 
-# Application definition
 SHARED_APPS = (
-    'django_tenants',  # Must be first
+    'django_tenants',
     'django.contrib.contenttypes',
     'django.contrib.auth',
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
-    # Third-party apps
     'rest_framework',
     'rest_framework_simplejwt',
     'corsheaders',
-    
-    # Local apps (shared)
     'cms_project',
-    'organizations',  # Organization/tenant management
+    'organizations',
 )
 
 TENANT_APPS = (
@@ -47,12 +40,8 @@ TENANT_APPS = (
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.admin',
-    
-    # Third-party apps
     'rest_framework',
     'rest_framework_simplejwt',
-    
-    # Local apps (tenant-specific)
     'users',
     'problems',
 )
@@ -67,7 +56,7 @@ MIDDLEWARE = [
     'django_tenants.middleware.main.TenantMainMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
-    'corsheaders.middleware.CorsMiddleware',  # CORS for React frontend
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -95,9 +84,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'cms_project.wsgi.application'
 
-# Database
-# https://docs.djangoproject.com/en/4.2/ref/settings/#databases
-
 DATABASES = {
     'default': {
         'ENGINE': 'django_tenants.postgresql_backend',
@@ -113,53 +99,44 @@ DATABASE_ROUTERS = (
     'django_tenants.routers.TenantSyncRouter',
 )
 
-# Multi-tenant configuration
-TENANT_MODEL = "organizations.Organization"  # app.Model
-TENANT_DOMAIN_MODEL = "organizations.Domain"  # app.Model
-
+TENANT_MODEL = "organizations.Organization"
+TENANT_DOMAIN_MODEL = "organizations.Domain"
 SHOW_PUBLIC_IF_NO_TENANT_FOUND = True
 
-# Password validation
-# https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
-
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {
         'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
+        'OPTIONS': {'min_length': 12},
     },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
-
-# Internationalization
-# https://docs.djangoproject.com/en/4.2/topics/i18n/
 
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
 
-# Static files (CSS, JavaScript, Images)
-# https://docs.djangoproject.com/en/4.2/howto/static-files/
-
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
-
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-# Django REST Framework
+
+# ---------------------------------------------------------------------------
+# SECURITY FIX
+# Weakness ID: W5
+# Fix ID:      F5 - Rate limiting + throttling on authentication endpoints
+# STRIDE:      Denial of Service, Spoofing
+# OWASP:       A07 Identification and Authentication Failures
+# CWE:         CWE-307 Improper Restriction of Excessive Authentication Attempts
+# CIA:         Availability, Confidentiality
+# ASVS:        V6.2 Password Security; V4.2 API Rate Limiting
+# D3FEND:      D3-RATA Rate-Based Access Throttling; D3-ITF Inbound Traffic Filtering
+# ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
@@ -172,23 +149,30 @@ REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': (
         'rest_framework.renderers.JSONRenderer',
     ),
+    'DEFAULT_THROTTLE_CLASSES': (
+        'rest_framework.throttling.AnonRateThrottle',
+        'rest_framework.throttling.UserRateThrottle',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'anon': '20/min',
+        'user': '120/min',
+        'login': '5/min',
+    },
+    'EXCEPTION_HANDLER': 'rest_framework.views.exception_handler',
 }
-
-# JWT Settings
-from datetime import timedelta
 
 SIMPLE_JWT = {
-    'ACCESS_TOKEN_LIFETIME': timedelta(hours=1),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
 }
 
-# CORS Settings (for React frontend)
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:3000",
-    "http://localhost:3001",  # Vite fallback port
-    "http://localhost:5173",  # Vite default port
+    "http://localhost:3001",
+    "http://localhost:5173",
     "http://127.0.0.1:3000",
     "http://127.0.0.1:3001",
     "http://127.0.0.1:5173",
@@ -196,7 +180,6 @@ CORS_ALLOWED_ORIGINS = [
 
 CORS_ALLOW_CREDENTIALS = True
 
-# Allow custom headers for multi-tenant support
 CORS_ALLOW_HEADERS = [
     'accept',
     'accept-encoding',
@@ -207,10 +190,55 @@ CORS_ALLOW_HEADERS = [
     'user-agent',
     'x-csrftoken',
     'x-requested-with',
-    'x-dts-schema',  # Custom header for tenant routing
+    'x-dts-schema',
 ]
 
-# Custom User Model
 AUTH_USER_MODEL = 'users.User'
 
 
+# ---------------------------------------------------------------------------
+# SECURITY FIX
+# Weakness ID: W5 (supporting control) and W1 (audit evidence)
+# Fix ID:      F5/F1 - Security event logging
+# STRIDE:      Repudiation
+# OWASP:       A09 Security Logging and Monitoring Failures
+# CWE:         CWE-778 Insufficient Logging
+# CIA:         Integrity
+# ASVS:        V16 Security Logging and Error Handling
+# D3FEND:      D3-SLG System Log Generation
+# ---------------------------------------------------------------------------
+LOG_DIR = BASE_DIR / 'logs'
+LOG_DIR.mkdir(exist_ok=True)
+
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'security': {
+            'format': '[{asctime}] {levelname} {name} - {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'security_file': {
+            'level': 'INFO',
+            'class': 'logging.handlers.RotatingFileHandler',
+            'filename': str(LOG_DIR / 'security.log'),
+            'maxBytes': 10 * 1024 * 1024,
+            'backupCount': 5,
+            'formatter': 'security',
+        },
+        'console': {
+            'level': 'WARNING',
+            'class': 'logging.StreamHandler',
+            'formatter': 'security',
+        },
+    },
+    'loggers': {
+        'cms.security': {
+            'handlers': ['security_file', 'console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}
