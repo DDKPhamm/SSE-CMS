@@ -1,4 +1,6 @@
 # Django and Core Dependencies
+# SECURITY FIX F3: bleach added for server-side HTML sanitisation (W3, CWE-79)
+bleach==6.1.0
 Django==4.2.7
 djangorestframework==3.14.0
 django-tenants==3.5.0
@@ -21,4 +23,5 @@ pytest-cov==4.1.0
 # Code quality
 black==23.11.0
 flake8==6.1.0
+
 
