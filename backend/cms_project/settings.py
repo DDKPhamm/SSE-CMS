@@ -1,24 +1,48 @@
 """
-Django settings for cms_project.
+Django settings for cms_project (hardened production-ready configuration).
 """
 
 from pathlib import Path
 import os
+import sys
 from datetime import timedelta
 
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
+
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-poc-key-change-in-production')
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# ---------------------------------------------------------------------------
+# SECURITY FIX
+# Weakness ID: W6
+# Fix ID:      F6 - Harden Django configuration (SECRET_KEY + DEBUG + cookies)
+# STRIDE:      Information Disclosure
+# OWASP:       A05 Security Misconfiguration
+# CWE:         CWE-489 Active Debug Code, CWE-798 Hard-coded Credentials
+# CIA:         Confidentiality, Integrity
+# ASVS:        V14.1 Build and Deploy; V14.4 HTTP Security Headers
+# D3FEND:      D3-SICA System Init Config Authentication
+# ---------------------------------------------------------------------------
+# DEBUG is now OFF by default. Developers must opt-in with DJANGO_DEBUG=True.
+DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = ['localhost', '127.0.0.1']
+# SECRET_KEY must be supplied by the environment in production. A placeholder
+# is only acceptable during local development (DEBUG=True or pytest runs).
+SECRET_KEY = os.getenv('SECRET_KEY')
+if not SECRET_KEY:
+    if DEBUG or 'pytest' in sys.modules or 'test' in sys.argv:
+        SECRET_KEY = 'dev-only-insecure-key-do-not-use-in-production'
+    else:
+        raise ImproperlyConfigured(
+            'SECRET_KEY environment variable is required when DEBUG=False. '
+            'Set it in the environment or in a .env file that is excluded from VCS.'
+        )
+
+ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 SHARED_APPS = (
     'django_tenants',
@@ -194,6 +218,35 @@ CORS_ALLOW_HEADERS = [
 ]
 
 AUTH_USER_MODEL = 'users.User'
+
+
+# ---------------------------------------------------------------------------
+# SECURITY FIX
+# Weakness ID: W6 (continued from above)
+# Fix ID:      F6 - Browser and transport security headers
+# STRIDE:      Information Disclosure, Tampering
+# OWASP:       A02 Cryptographic Failures; A05 Security Misconfiguration
+# CWE:         CWE-614 Sensitive Cookie Without Secure Flag; CWE-319 Cleartext Transmission
+# CIA:         Confidentiality, Integrity
+# ASVS:        V11 Secure Communication; V14.4 HTTP Security Headers
+# D3FEND:      D3-ET Encrypted Tunnels; D3-SICA System Init Config Authentication
+# ---------------------------------------------------------------------------
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_HTTPONLY = True
+    CSRF_COOKIE_HTTPONLY = True
+    SESSION_COOKIE_SAMESITE = 'Lax'
+    CSRF_COOKIE_SAMESITE = 'Lax'
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_BROWSER_XSS_FILTER = True
+    SECURE_REFERRER_POLICY = 'strict-origin-when-cross-origin'
+    X_FRAME_OPTIONS = 'DENY'
 
 
 # ---------------------------------------------------------------------------
